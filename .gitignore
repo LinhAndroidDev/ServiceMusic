@@ -13,3 +13,10 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# IDE local config (Android Studio)
+/.idea/AndroidProjectSystem.xml
+/.idea/gradle.xml
+/.idea/markdown.xml
+/.idea/misc.xml
+/.idea/runConfigurations.xml
