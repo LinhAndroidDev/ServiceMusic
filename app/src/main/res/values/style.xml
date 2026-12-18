@@ -10,6 +10,38 @@
         <item name="cornerSize">50dp</item>
     </style>
 
+    <style name="Widget.ServiceMusic.BottomNavigation" parent="Widget.Material3.BottomNavigationView">
+        <item name="android:background">@drawable/bg_bottom_navigation</item>
+        <item name="android:minHeight">@dimen/bottom_nav_height</item>
+        <item name="elevation">0dp</item>
+        <item name="labelVisibilityMode">labeled</item>
+        <!-- No pill indicator and no ripple: selection only changes color / weight. -->
+        <item name="itemActiveIndicatorStyle">@null</item>
+        <item name="itemRippleColor">@android:color/transparent</item>
+        <item name="itemIconSize">@dimen/bottom_nav_icon_size</item>
+        <item name="itemIconTint">@color/selector_bottom_nav_item</item>
+        <item name="itemTextColor">@color/selector_bottom_nav_item</item>
+        <item name="itemTextAppearanceInactive">@style/TextAppearance.ServiceMusic.BottomNavigation</item>
+        <item name="itemTextAppearanceActive">@style/TextAppearance.ServiceMusic.BottomNavigation.Active</item>
+        <item name="itemTextAppearanceActiveBoldEnabled">true</item>
+        <item name="itemPaddingTop">@dimen/bottom_nav_item_padding_top</item>
+        <item name="itemPaddingBottom">@dimen/bottom_nav_item_padding_bottom</item>
+        <item name="activeIndicatorLabelPadding">@dimen/bottom_nav_label_padding</item>
+        <item name="paddingBottomSystemWindowInsets">false</item>
+        <item name="paddingLeftSystemWindowInsets">false</item>
+        <item name="paddingRightSystemWindowInsets">false</item>
+    </style>
+
+    <style name="TextAppearance.ServiceMusic.BottomNavigation" parent="">
+        <item name="android:textSize">10sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">normal</item>
+    </style>
+
+    <style name="TextAppearance.ServiceMusic.BottomNavigation.Active">
+        <item name="android:textStyle">bold</item>
+    </style>
+
     <dimen name="item_overlap_width">15dp</dimen>
     <dimen name="item_overlap_no_margin">0dp</dimen>
     <dimen name="banner_next_peek">40dp</dimen>

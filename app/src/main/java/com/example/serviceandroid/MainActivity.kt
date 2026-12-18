@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.LayoutInflater
+import android.view.MenuItem
 import android.view.View
 import android.view.animation.Animation
 import android.view.animation.AnimationUtils
@@ -22,8 +23,8 @@ import androidx.navigation.fragment.NavHostFragment
 import androidx.viewpager2.widget.ViewPager2
 import com.example.serviceandroid.adapter.InformationSongAdapter
 import com.example.serviceandroid.base.BaseActivity
-import com.example.serviceandroid.custom.ActionBottomBar
 import com.example.serviceandroid.custom.DialogConfirm
+import com.example.serviceandroid.custom.showProfileAvatar
 import com.example.serviceandroid.databinding.ActivityMainBinding
 import com.example.serviceandroid.fragment.music.FragmentMusic
 import com.example.serviceandroid.fragment.music.MusicPlayerLauncher
@@ -417,15 +418,23 @@ class MainActivity : BaseActivity<ActivityMainBinding>() {
 
         updateNetworkBannerAllowed(navController.currentDestination?.id ?: R.id.splashFragment)
 
-        binding.bottomBar.selectedItem = { action ->
-            when (action) {
-                ActionBottomBar.LIBRARY -> navController.moveTo(R.id.libraryFragment)
-                ActionBottomBar.DISCOVER -> navController.moveTo(R.id.homeFragment)
-                ActionBottomBar.ZINGCHART -> navController.moveTo(R.id.zingchartFragment)
-                ActionBottomBar.RADIO -> navController.moveTo(R.id.radioFragment)
-                ActionBottomBar.PROFILE -> navController.moveTo(R.id.profileFragment)
+        // Discover is the start tab; set it before the listener so it does not navigate.
+        binding.bottomBar.selectedItemId = R.id.nav_discover
+        val navigateToTab: (MenuItem) -> Unit = { item ->
+            when (item.itemId) {
+                R.id.nav_library -> navController.moveTo(R.id.libraryFragment)
+                R.id.nav_discover -> navController.moveTo(R.id.homeFragment)
+                R.id.nav_zingchart -> navController.moveTo(R.id.zingchartFragment)
+                R.id.nav_radio -> navController.moveTo(R.id.radioFragment)
+                R.id.nav_profile -> navController.moveTo(R.id.profileFragment)
             }
         }
+        binding.bottomBar.setOnItemSelectedListener { item ->
+            navigateToTab(item)
+            true
+        }
+        // Tapping the current tab again returns to its root screen, as before.
+        binding.bottomBar.setOnItemReselectedListener(navigateToTab)
 
         binding.startMusic.setOnClickListener {
             playbackViewModel.playFirstSong(this)
