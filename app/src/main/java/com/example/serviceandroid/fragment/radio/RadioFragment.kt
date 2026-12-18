@@ -1,11 +1,23 @@
 package com.example.serviceandroid.fragment.radio
 
 import android.annotation.SuppressLint
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.TransitionDrawable
 import android.view.LayoutInflater
+import android.widget.ImageView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.view.isVisible
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
+import coil.imageLoader
+import coil.request.Disposable
+import coil.request.ImageRequest
 import com.example.serviceandroid.R
 import com.example.serviceandroid.adapter.MoodAndActivityAdapter
 import com.example.serviceandroid.adapter.RadioAdapter
@@ -13,8 +25,11 @@ import com.example.serviceandroid.base.BaseFragment
 import com.example.serviceandroid.custom.ArcLayoutManager
 import com.example.serviceandroid.custom.VoiceSearch
 import com.example.serviceandroid.databinding.FragmentRadioBinding
+import com.example.serviceandroid.fragment.music.MusicPlayerLauncher
+import com.example.serviceandroid.model.Radio
 import com.example.serviceandroid.utils.ExtensionFunctions.setColorTint
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class RadioFragment : BaseFragment<FragmentRadioBinding>() {
@@ -26,42 +41,176 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
         )
     }
 
+    private lateinit var radioAdapter: RadioAdapter
+    private lateinit var radioLayoutManager: ArcLayoutManager
+    private var headerStationId: String? = null
+    private var backgroundRequest: Disposable? = null
+
     @SuppressLint("ClickableViewAccessibility", "ResourceAsColor")
     override fun initView() {
         binding.header.title.text = getString(R.string.nav_radio)
         binding.header.title.setTextColor(requireActivity().getColor(R.color.white))
         setColorTint(binding.header.search, R.color.white)
         setColorTint(binding.header.micro, R.color.white)
+        headerStationId = null
         setUpRadioCarousel()
+        observeViewModel()
 
         binding.rcvMood.adapter = MoodAndActivityAdapter()
         binding.rcvMood.setOnTouchListener { _, _ -> false }
     }
 
     private fun setUpRadioCarousel() {
-        val radioAdapter = RadioAdapter().apply { items = viewModel.getDemoRadioStations() }
-        val layoutManager = ArcLayoutManager(requireContext())
-        binding.rcvRadio.layoutManager = layoutManager
+        radioAdapter = RadioAdapter()
+        radioLayoutManager = ArcLayoutManager(requireContext())
+        binding.rcvRadio.layoutManager = radioLayoutManager
         binding.rcvRadio.adapter = radioAdapter
         // One item per swipe, like a ViewPager.
         PagerSnapHelper().attachToRecyclerView(binding.rcvRadio)
 
-        val start = radioAdapter.initialPosition()
-        layoutManager.scrollToPosition(start)
-        radioAdapter.select(start)
-
         radioAdapter.onItemClick = { position ->
-            if (position != layoutManager.centerPosition) {
+            if (position != radioLayoutManager.centerPosition) {
                 binding.rcvRadio.smoothScrollToPosition(position)
+            } else {
+                radioAdapter.stationAt(position)?.let {
+                    viewModel.onStationClicked(requireContext(), it)
+                }
             }
         }
         binding.rcvRadio.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                    radioAdapter.select(layoutManager.centerPosition)
-                }
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) onCenterChanged()
             }
         })
+    }
+
+    private fun observeViewModel() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.uiState.collect { state ->
+                        binding.progressRadio.isVisible = state.isLoading
+                        binding.tvRadioEmpty.isVisible = !state.isLoading && state.stations.isEmpty()
+                        if (state.stations != radioAdapter.items) showStations(state.stations)
+                    }
+                }
+                launch {
+                    viewModel.nowPlaying.collect { nowPlaying ->
+                        radioAdapter.setOnAir(nowPlaying.stationId, nowPlaying.isPlaying)
+                        bindNowPlaying()
+                    }
+                }
+                launch {
+                    viewModel.loadingStationId.collect { radioAdapter.setLoadingStation(it) }
+                }
+                launch {
+                    viewModel.events.collect { event ->
+                        when (event) {
+                            is RadioEvent.OpenPlayer -> MusicPlayerLauncher.open(
+                                this@RadioFragment,
+                                event.songId,
+                                preservePlayback = true,
+                            )
+                            RadioEvent.PlayFailed -> Toast.makeText(
+                                requireContext(),
+                                R.string.radio_play_error,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showStations(stations: List<Radio>) {
+        radioAdapter.submitStations(stations)
+        if (stations.isEmpty()) return
+        // Open on the station that is on air, if any.
+        val onAirIndex = stations.indexOfFirst { it.id == viewModel.nowPlaying.value.stationId }
+        val start = radioAdapter.initialPosition() + onAirIndex.coerceAtLeast(0)
+        radioLayoutManager.scrollToPosition(start)
+        radioAdapter.select(start)
+        bindHeader(stations[onAirIndex.coerceAtLeast(0)])
+    }
+
+    private fun onCenterChanged() {
+        val position = radioLayoutManager.centerPosition
+        radioAdapter.select(position)
+        radioAdapter.stationAt(position)?.let(::bindHeader)
+    }
+
+    /** Shows [station]'s name, description and cover in the header, with a fade. */
+    private fun bindHeader(station: Radio) {
+        if (station.id == headerStationId) return
+        headerStationId = station.id
+        binding.tvStationName.fadeToText(station.name)
+        binding.tvStationDescription.fadeToText(station.description)
+        crossfadeBackground(station.coverUrl)
+        bindNowPlaying()
+    }
+
+    /** "Now playing" line, shown only while the centered station is on air. */
+    private fun bindNowPlaying() {
+        val nowPlaying = viewModel.nowPlaying.value
+        val song = nowPlaying.song
+        val onAir = song != null && nowPlaying.stationId == headerStationId
+        binding.tvNowPlaying.isVisible = onAir
+        if (onAir && song != null) {
+            binding.tvNowPlaying.text = getString(
+                R.string.radio_now_playing,
+                listOf(song.title, song.nameSinger).filter { it.isNotBlank() }.joinToString(" - "),
+            )
+        }
+    }
+
+    private fun crossfadeBackground(url: String) {
+        if (url.isBlank()) return
+        backgroundRequest?.dispose()
+        val context = requireContext()
+        val request = ImageRequest.Builder(context)
+            .data(url)
+            .size(resources.displayMetrics.widthPixels)
+            .target { drawable -> binding.imgBackground.crossfadeTo(drawable) }
+            .build()
+        backgroundRequest = context.imageLoader.enqueue(request)
+    }
+
+    private fun ImageView.crossfadeTo(next: Drawable) {
+        val current = drawable
+        val previous = (current as? TransitionDrawable)?.getDrawable(1) ?: current
+        if (previous == null) {
+            setImageDrawable(next)
+            return
+        }
+        val transition = TransitionDrawable(arrayOf(previous, next)).apply {
+            isCrossFadeEnabled = true
+        }
+        setImageDrawable(transition)
+        val duration = FADE_DURATION_MS * 2
+        transition.startTransition(duration.toInt())
+        // Layers of different aspect ratios are stretched while blended; keep the plain image after.
+        postDelayed({ if (drawable === transition) setImageDrawable(next) }, duration)
+    }
+
+    private fun TextView.fadeToText(value: String) {
+        animate().cancel()
+        if (text.isNullOrEmpty()) {
+            text = value
+            alpha = 0f
+            animate().alpha(1f).setDuration(FADE_DURATION_MS).start()
+            return
+        }
+        animate().alpha(0f).setDuration(FADE_DURATION_MS).withEndAction {
+            text = value
+            animate().alpha(1f).setDuration(FADE_DURATION_MS).start()
+        }.start()
+    }
+
+    override fun onDestroyView() {
+        backgroundRequest?.dispose()
+        backgroundRequest = null
+        super.onDestroyView()
     }
 
     override fun onClickView() {
@@ -73,4 +222,8 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
 
     override fun getFragmentBinding(inflater: LayoutInflater) =
         FragmentRadioBinding.inflate(inflater)
+
+    private companion object {
+        const val FADE_DURATION_MS = 150L
+    }
 }

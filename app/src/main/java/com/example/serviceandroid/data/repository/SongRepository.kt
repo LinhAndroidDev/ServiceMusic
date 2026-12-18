@@ -15,6 +15,8 @@ interface SongRepository {
     fun getTopPlaylist(): List<Song>
     /** Replace the active playback queue when the user plays a visible list. */
     fun setPlaybackQueue(songs: List<Song>)
+    /** Adds [songs] to the end of the active queue without moving the current index. */
+    fun appendToPlaybackQueue(songs: List<Song>)
     /**
      * Ensures [songId] is in the active playback queue.
      * If missing from the current queue but present in latest/top cache, restores that cache as queue.

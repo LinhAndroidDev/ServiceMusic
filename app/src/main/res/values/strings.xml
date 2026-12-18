@@ -214,6 +214,13 @@
     <string name="radio_mood_activity">Tâm trạng &amp; hoạt động</string>
     <string name="radio_live_badge">LIVE</string>
     <string name="radio_label">RADIO</string>
+    <string name="radio_station_top_name">Top Hits</string>
+    <string name="radio_station_top_desc">Những bài hát được nghe nhiều nhất</string>
+    <string name="radio_station_category_desc">Phòng nhạc %1$s</string>
+    <string name="radio_station_singer_desc">Tuyển tập %1$s</string>
+    <string name="radio_now_playing">Đang phát: %1$s</string>
+    <string name="radio_empty">Chưa có kênh radio nào</string>
+    <string name="radio_play_error">Không tải được bài hát của kênh</string>
 
     <!-- Zing chart -->
     <string name="zingchart_suggested">Gợi ý</string>

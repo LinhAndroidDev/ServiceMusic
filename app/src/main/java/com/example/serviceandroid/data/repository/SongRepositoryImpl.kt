@@ -52,6 +52,13 @@ class SongRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun appendToPlaybackQueue(songs: List<Song>) {
+        synchronized(this) {
+            playbackQueue.addAll(songs)
+            if (shuffleEnabled) sequentialQueue.addAll(songs)
+        }
+    }
+
     override fun ensureQueueForSongId(songId: String): Int {
         if (songId.isBlank()) return -1
         synchronized(this) {

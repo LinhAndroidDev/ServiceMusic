@@ -1,16 +1,84 @@
 package com.example.serviceandroid.fragment.radio
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.serviceandroid.data.radio.RadioStationRepository
 import com.example.serviceandroid.model.Radio
+import com.example.serviceandroid.model.Song
+import com.example.serviceandroid.playback.PlaybackStateHolder
+import com.example.serviceandroid.playback.RadioSession
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-@HiltViewModel
-class RadioViewModel @Inject constructor() : ViewModel() {
+data class RadioUiState(
+    val stations: List<Radio> = emptyList(),
+    val isLoading: Boolean = true,
+)
 
-    fun getDemoRadioStations(): ArrayList<Radio> {
-        val list = arrayListOf<Radio>()
-        repeat(10) { list.add(Radio()) }
-        return list
+/** What is playing on the radio right now, if a station is active. */
+data class RadioNowPlaying(
+    val stationId: String? = null,
+    val isPlaying: Boolean = false,
+    val song: Song? = null,
+)
+
+sealed interface RadioEvent {
+    data class OpenPlayer(val songId: String) : RadioEvent
+    data object PlayFailed : RadioEvent
+}
+
+@HiltViewModel
+class RadioViewModel @Inject constructor(
+    private val stationRepository: RadioStationRepository,
+    private val radioSession: RadioSession,
+    playbackStateHolder: PlaybackStateHolder,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(RadioUiState())
+    val uiState: StateFlow<RadioUiState> = _uiState.asStateFlow()
+
+    val nowPlaying: StateFlow<RadioNowPlaying> =
+        combine(radioSession.activeStation, playbackStateHolder.state) { station, playback ->
+            if (station == null) RadioNowPlaying()
+            else RadioNowPlaying(station.id, playback.isPlaying, playback.currentSong)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RadioNowPlaying())
+
+    private val _loadingStationId = MutableStateFlow<String?>(null)
+    val loadingStationId: StateFlow<String?> = _loadingStationId.asStateFlow()
+
+    private val _events = Channel<RadioEvent>(Channel.BUFFERED)
+    val events = _events.receiveAsFlow()
+
+    init {
+        viewModelScope.launch {
+            val stations = runCatching { stationRepository.getStations() }.getOrDefault(emptyList())
+            _uiState.value = RadioUiState(stations = stations, isLoading = false)
+        }
+    }
+
+    /** Opens the player if [station] is already on air, otherwise tunes in to it. */
+    fun onStationClicked(context: Context, station: Radio) {
+        val current = nowPlaying.value
+        if (current.stationId == station.id && current.song != null) {
+            _events.trySend(RadioEvent.OpenPlayer(current.song.id))
+            return
+        }
+        if (_loadingStationId.value != null) return
+        viewModelScope.launch {
+            _loadingStationId.value = station.id
+            val started = runCatching { radioSession.play(context, station) }.getOrDefault(false)
+            _loadingStationId.value = null
+            if (!started) _events.trySend(RadioEvent.PlayFailed)
+        }
     }
 }

@@ -3,6 +3,7 @@
 
     <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
         xmlns:app="http://schemas.android.com/apk/res-auto"
+        xmlns:tools="http://schemas.android.com/tools"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content">
 
@@ -13,34 +14,51 @@
             app:cardCornerRadius="60dp"
             app:cardElevation="0dp">
 
-            <de.hdodenhof.circleimageview.CircleImageView
+            <ImageView
+                android:id="@+id/imgCover"
                 android:layout_width="102dp"
                 android:layout_height="102dp"
                 android:layout_gravity="center"
-                android:src="@drawable/di_de_tro_ve" />
+                android:importantForAccessibility="no"
+                android:scaleType="centerCrop"
+                tools:src="@drawable/di_de_tro_ve" />
 
-            <RelativeLayout
+            <FrameLayout
                 android:id="@+id/viewSelected"
-                android:layout_gravity="center"
                 android:layout_width="102dp"
                 android:layout_height="102dp"
-                android:visibility="visible">
-
-                <View
-                    android:layout_centerInParent="true"
-                    android:layout_width="102dp"
-                    android:layout_height="102dp"
-                    android:background="@drawable/bg_view_cover_radio" />
+                android:layout_gravity="center"
+                android:background="@drawable/bg_view_cover_radio"
+                android:visibility="gone"
+                tools:visibility="visible">
 
                 <ImageView
-                    android:layout_centerInParent="true"
+                    android:id="@+id/imgPlay"
                     android:layout_width="30dp"
                     android:layout_height="30dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
                     android:src="@drawable/play" />
-            </RelativeLayout>
+
+                <com.example.serviceandroid.custom.EqualizerView
+                    android:id="@+id/equalizer"
+                    android:layout_width="26dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:visibility="gone" />
+
+                <ProgressBar
+                    android:id="@+id/progressStation"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:layout_gravity="center"
+                    android:indeterminateTint="@color/white"
+                    android:visibility="gone" />
+            </FrameLayout>
         </androidx.cardview.widget.CardView>
 
         <TextView
+            android:id="@+id/tvLive"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|center"
@@ -55,6 +73,7 @@
             android:textStyle="bold" />
 
         <LinearLayout
+            android:id="@+id/layoutBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
@@ -62,12 +81,14 @@
             android:background="@drawable/bg_circle"
             android:backgroundTint="@color/white">
 
-            <de.hdodenhof.circleimageview.CircleImageView
+            <ImageView
+                android:id="@+id/imgBadge"
                 android:layout_width="35dp"
                 android:layout_height="35dp"
                 android:layout_gravity="center"
                 android:layout_margin="2dp"
-                android:src="@drawable/la_lung" />
+                android:importantForAccessibility="no"
+                tools:src="@drawable/la_lung" />
         </LinearLayout>
     </FrameLayout>
 </layout>
