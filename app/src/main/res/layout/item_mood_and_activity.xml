@@ -36,6 +36,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="2dp"
+                    android:id="@+id/tvSongCount"
                     tools:text="@string/preview_listen_count"
                     android:text=""
                     android:textColor="@color/white"
@@ -56,6 +57,7 @@
                     android:background="@drawable/bg_circle">
 
                     <de.hdodenhof.circleimageview.CircleImageView
+                        android:id="@+id/imgMood"
                         android:layout_width="120dp"
                         android:layout_height="120dp"
                         android:layout_margin="1dp"
@@ -63,6 +65,7 @@
                 </LinearLayout>
 
                 <TextView
+                    android:id="@+id/tvRadioLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="bottom|center_horizontal"
@@ -73,9 +76,26 @@
                     android:textColor="@color/white"
                     android:textSize="8sp"
                     android:textStyle="bold" />
+
+                <com.example.serviceandroid.custom.EqualizerView
+                    android:id="@+id/equalizer"
+                    android:layout_width="22dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:layout_marginBottom="4dp"
+                    android:visibility="gone" />
+
+                <ProgressBar
+                    android:id="@+id/progressMood"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:layout_marginBottom="4dp"
+                    android:visibility="gone" />
             </FrameLayout>
 
             <TextView
+                android:id="@+id/tvMoodName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center_horizontal"

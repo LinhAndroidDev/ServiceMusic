@@ -219,6 +219,13 @@
     <string name="radio_station_category_desc">Phòng nhạc %1$s</string>
     <string name="radio_station_singer_desc">Tuyển tập %1$s</string>
     <string name="radio_now_playing">Đang phát: %1$s</string>
+    <string name="radio_mood_chill">Thư giãn</string>
+    <string name="radio_mood_sad">Nhạc Buồn</string>
+    <string name="radio_mood_love">Tình yêu</string>
+    <string name="radio_mood_party">Sôi động</string>
+    <string name="radio_mood_focus">Tập trung</string>
+    <string name="radio_mood_sleep">Ngủ ngon</string>
+    <string name="radio_mood_song_count">%1$d</string>
     <string name="radio_empty">Chưa có kênh radio nào</string>
     <string name="radio_play_error">Không tải được bài hát của kênh</string>
 

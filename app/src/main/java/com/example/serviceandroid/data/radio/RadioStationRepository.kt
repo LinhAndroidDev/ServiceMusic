@@ -41,12 +41,53 @@ class RadioStationRepository @Inject constructor(
             RadioSource.TOP -> firestore.getTopSongs(limit = SONGS_PER_STATION)
             RadioSource.CATEGORY -> firestore.getSongsByCategory(station.sourceId, SONGS_PER_STATION)
             RadioSource.SINGER -> firestore.getSongsBySinger(station.sourceId, SONGS_PER_STATION)
+            RadioSource.MOOD -> RadioMood.fromId(station.sourceId)
+                ?.let { mood -> loadPool().filter(mood::matches).take(SONGS_PER_STATION.toInt()) }
+                .orEmpty()
         }
         return documents
             .filter { it.audioUrl.isNotBlank() }
             .distinctBy { it.id }
             .map { it.toDomainSong() }
             .shuffled()
+    }
+
+    @Volatile
+    private var moodCache: List<Radio>? = null
+
+    /**
+     * Mood / activity stations. The catalog has no mood tags, so each mood picks songs by
+     * title keywords, category and length (see [RadioMood]). Moods with too few songs are hidden.
+     */
+    suspend fun getMoodStations(): List<Radio> {
+        moodCache?.let { return it }
+        val pool = loadPool()
+        val stations = RadioMood.entries.mapNotNull { mood ->
+            val songs = pool.filter(mood::matches)
+            if (songs.size < MIN_SONGS) return@mapNotNull null
+            Radio(
+                id = "mood_${mood.id}",
+                name = context.getString(mood.nameRes),
+                description = context.getString(mood.nameRes),
+                source = RadioSource.MOOD,
+                sourceId = mood.id,
+                coverUrl = songs.first().thumbnailUrl,
+                songCount = songs.size,
+                sleepTimerMinutes = mood.sleepTimerMinutes,
+            )
+        }
+        if (stations.isNotEmpty()) moodCache = stations
+        return stations
+    }
+
+    /** Most viewed first. Reads are served from the Firestore cache after the first load. */
+    private suspend fun loadPool(): List<FirestoreSong> = coroutineScope {
+        val top = async { firestore.getTopSongs(limit = POOL_SIZE) }
+        val latest = async { firestore.getLatestSongs(limit = POOL_SIZE) }
+        (top.await() + latest.await())
+            .filter { it.audioUrl.isNotBlank() }
+            .distinctBy { it.id }
+            .sortedByDescending { it.views }
     }
 
     private suspend fun buildStations(): List<Radio> = coroutineScope {

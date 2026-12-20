@@ -5,12 +5,15 @@ enum class RadioSource {
     TOP,
     CATEGORY,
     SINGER,
+    MOOD,
 }
 
 /**
  * A radio station built from songs already in the catalog.
  *
- * @param sourceId category id or singer id; empty for [RadioSource.TOP].
+ * @param sourceId category id, singer id or mood id; empty for [RadioSource.TOP].
+ * @param songCount number of songs known for this station when it was built; 0 if unknown.
+ * @param sleepTimerMinutes if above 0, a sleep timer of this length starts with the station.
  * @param coverUrl large round image of the station.
  * @param badgeUrl small round image at the bottom corner; hidden when blank.
  */
@@ -22,4 +25,6 @@ data class Radio(
     val sourceId: String = "",
     val coverUrl: String = "",
     val badgeUrl: String = "",
+    val songCount: Int = 0,
+    val sleepTimerMinutes: Int = 0,
 )

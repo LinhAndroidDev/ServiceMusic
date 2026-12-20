@@ -58,6 +58,13 @@ class RadioSession @Inject constructor(
         songRepository.setPlaybackQueue(songs)
         _activeStation.value = station
         connector.playSong(context.applicationContext, songs.first())
+        if (station.sleepTimerMinutes > 0) {
+            connector.setSleepTimer(
+                context.applicationContext,
+                SleepTimerOption.CUSTOM,
+                station.sleepTimerMinutes * 60_000L,
+            )
+        }
         return true
     }
 

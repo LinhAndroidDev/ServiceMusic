@@ -42,6 +42,7 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
     }
 
     private lateinit var radioAdapter: RadioAdapter
+    private val moodAdapter = MoodAndActivityAdapter()
     private lateinit var radioLayoutManager: ArcLayoutManager
     private var headerStationId: String? = null
     private var backgroundRequest: Disposable? = null
@@ -56,7 +57,8 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
         setUpRadioCarousel()
         observeViewModel()
 
-        binding.rcvMood.adapter = MoodAndActivityAdapter()
+        moodAdapter.onItemClick = { mood -> viewModel.onStationClicked(requireContext(), mood) }
+        binding.rcvMood.adapter = moodAdapter
         binding.rcvMood.setOnTouchListener { _, _ -> false }
     }
 
@@ -95,13 +97,25 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
                     }
                 }
                 launch {
+                    viewModel.moods.collect { moods ->
+                        binding.tvMoodTitle.isVisible = moods.isNotEmpty()
+                        binding.rcvMood.isVisible = moods.isNotEmpty()
+                        moodAdapter.submitMoods(moods)
+                        moodAdapter.setOnAir(viewModel.nowPlaying.value.stationId)
+                    }
+                }
+                launch {
                     viewModel.nowPlaying.collect { nowPlaying ->
                         radioAdapter.setOnAir(nowPlaying.stationId, nowPlaying.isPlaying)
+                        moodAdapter.setOnAir(nowPlaying.stationId)
                         bindNowPlaying()
                     }
                 }
                 launch {
-                    viewModel.loadingStationId.collect { radioAdapter.setLoadingStation(it) }
+                    viewModel.loadingStationId.collect {
+                        radioAdapter.setLoadingStation(it)
+                        moodAdapter.setLoading(it)
+                    }
                 }
                 launch {
                     viewModel.events.collect { event ->

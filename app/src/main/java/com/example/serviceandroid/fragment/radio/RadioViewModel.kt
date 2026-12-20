@@ -53,6 +53,9 @@ class RadioViewModel @Inject constructor(
             else RadioNowPlaying(station.id, playback.isPlaying, playback.currentSong)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RadioNowPlaying())
 
+    private val _moods = MutableStateFlow<List<Radio>>(emptyList())
+    val moods: StateFlow<List<Radio>> = _moods.asStateFlow()
+
     private val _loadingStationId = MutableStateFlow<String?>(null)
     val loadingStationId: StateFlow<String?> = _loadingStationId.asStateFlow()
 
@@ -63,6 +66,10 @@ class RadioViewModel @Inject constructor(
         viewModelScope.launch {
             val stations = runCatching { stationRepository.getStations() }.getOrDefault(emptyList())
             _uiState.value = RadioUiState(stations = stations, isLoading = false)
+        }
+        viewModelScope.launch {
+            _moods.value = runCatching { stationRepository.getMoodStations() }
+                .getOrDefault(emptyList())
         }
     }
 
