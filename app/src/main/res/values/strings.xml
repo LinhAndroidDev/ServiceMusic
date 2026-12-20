@@ -226,6 +226,11 @@
     <string name="radio_mood_focus">Tập trung</string>
     <string name="radio_mood_sleep">Ngủ ngon</string>
     <string name="radio_mood_song_count">%1$d</string>
+    <string name="radio_schedule_title">Lịch phát sóng · %1$s</string>
+    <string name="radio_schedule_on_air">ĐANG PHÁT</string>
+    <string name="radio_schedule_listen">Nghe kênh này</string>
+    <string name="radio_schedule_open_player">Mở trình phát</string>
+    <string name="radio_schedule_empty">Chưa có lịch phát sóng cho kênh này</string>
     <string name="radio_empty">Chưa có kênh radio nào</string>
     <string name="radio_play_error">Không tải được bài hát của kênh</string>
 

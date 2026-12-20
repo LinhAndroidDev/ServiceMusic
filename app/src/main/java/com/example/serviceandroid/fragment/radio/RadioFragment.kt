@@ -232,6 +232,22 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
             findNavController().navigate(R.id.action_radioFragment_to_fragmentSearchSong)
         }
         binding.header.micro.setOnClickListener { voiceSearch.start() }
+        binding.btnSchedule.setOnClickListener {
+            val station = radioAdapter.stationAt(radioLayoutManager.centerPosition)
+                ?: return@setOnClickListener
+            if (childFragmentManager.findFragmentByTag(BottomSheetRadioSchedule.TAG) == null) {
+                BottomSheetRadioSchedule.newInstance(station)
+                    .show(childFragmentManager, BottomSheetRadioSchedule.TAG)
+            }
+        }
+        childFragmentManager.setFragmentResultListener(
+            BottomSheetRadioSchedule.RESULT_PLAY_STATION,
+            viewLifecycleOwner,
+        ) { _, result ->
+            @Suppress("DEPRECATION")
+            val station = result.getParcelable<Radio>(BottomSheetRadioSchedule.ARG_STATION)
+            if (station != null) viewModel.onStationClicked(requireContext(), station)
+        }
     }
 
     override fun getFragmentBinding(inflater: LayoutInflater) =

@@ -1,5 +1,8 @@
 package com.example.serviceandroid.model
 
+import android.os.Parcelable
+import kotlinx.parcelize.Parcelize
+
 /** Where a radio station takes its songs from. */
 enum class RadioSource {
     TOP,
@@ -17,6 +20,7 @@ enum class RadioSource {
  * @param coverUrl large round image of the station.
  * @param badgeUrl small round image at the bottom corner; hidden when blank.
  */
+@Parcelize
 data class Radio(
     val id: String,
     val name: String,
@@ -27,4 +31,4 @@ data class Radio(
     val badgeUrl: String = "",
     val songCount: Int = 0,
     val sleepTimerMinutes: Int = 0,
-)
+) : Parcelable
