@@ -56,11 +56,14 @@
                     android:layout_marginBottom="3dp"
                     android:background="@drawable/bg_circle">
 
-                    <de.hdodenhof.circleimageview.CircleImageView
+                    <!-- The image loader crops the cover to a circle. -->
+                    <ImageView
                         android:id="@+id/imgMood"
                         android:layout_width="120dp"
                         android:layout_height="120dp"
                         android:layout_margin="1dp"
+                        android:importantForAccessibility="no"
+                        android:scaleType="centerCrop"
                         android:src="@drawable/bg_grey_circle" />
                 </LinearLayout>
 

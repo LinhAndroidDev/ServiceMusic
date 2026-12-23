@@ -36,11 +36,14 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical">
 
-                <de.hdodenhof.circleimageview.CircleImageView
+                <!-- Glide crops the avatar to a circle (see ProfileFragment.renderUser). -->
+                <ImageView
                     android:id="@+id/profileAvatar"
                     android:layout_width="70dp"
                     android:layout_height="70dp"
-                    android:src="@drawable/img_avatar" />
+                    android:importantForAccessibility="no"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/bg_grey_circle" />
 
                 <LinearLayout
                     android:layout_width="0dp"

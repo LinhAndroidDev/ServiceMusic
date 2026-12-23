@@ -126,9 +126,7 @@ class ProfileFragment : BaseFragment<FragmentProfileBinding>() {
             binding.profileName.setText(R.string.profile_signed_out_title)
             binding.profileEmail.setText(R.string.profile_signed_out_subtitle)
             binding.buttonAuth.setText(R.string.profile_sign_in_google)
-            Glide.with(this)
-                .load(R.drawable.img_avatar)
-                .into(binding.profileAvatar)
+            defaultAvatar().into(binding.profileAvatar)
             return
         }
 
@@ -139,10 +137,14 @@ class ProfileFragment : BaseFragment<FragmentProfileBinding>() {
         binding.buttonAuth.setText(R.string.profile_sign_out)
         Glide.with(this)
             .load(user.photoUrl)
-            .placeholder(R.drawable.img_avatar)
-            .error(R.drawable.img_avatar)
+            .circleCrop()
+            .placeholder(R.drawable.bg_grey_circle)
+            .error(defaultAvatar())
             .into(binding.profileAvatar)
     }
+
+    /** The built-in avatar, cropped to a circle like the user's photo. */
+    private fun defaultAvatar() = Glide.with(this).load(R.drawable.img_avatar).circleCrop()
 
     private fun openGoogleAccountChooser() {
         viewLifecycleOwner.lifecycleScope.launch {
