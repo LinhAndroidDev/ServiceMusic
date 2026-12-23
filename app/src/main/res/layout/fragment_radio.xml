@@ -13,8 +13,7 @@
         android:layout_height="430dp"
         android:importantForAccessibility="no"
         android:scaleType="centerCrop"
-        android:src="@color/radio_header_placeholder"
-        tools:src="@drawable/doi_hoa_mat_troi" />
+        android:src="@color/radio_header_placeholder" />
 
     <View
         android:layout_width="match_parent"

@@ -15,7 +15,7 @@
         app:cardCornerRadius="5dp">
         
         <ImageView
-            android:src="@drawable/la_lung"
+            android:src="@drawable/bg_grey_corner_5"
             android:scaleType="centerCrop"
             android:layout_width="50dp"
             android:layout_height="50dp"/>

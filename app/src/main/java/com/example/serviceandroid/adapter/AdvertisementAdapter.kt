@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.RecyclerView.Adapter
 import coil.load
+import com.example.serviceandroid.R
 import com.example.serviceandroid.databinding.ItemAdvertisementBinding
 import com.example.serviceandroid.model.Advertisement
 
@@ -43,6 +44,8 @@ class AdvertisementAdapter(
             binding.apply {
                 img.load(advertisement.image) {
                     crossfade(true)
+                    placeholder(R.drawable.bg_grey_corner_5)
+                    error(R.drawable.bg_grey_corner_5)
                 }
                 update.text = advertisement.update
                 detail.text = advertisement.detail

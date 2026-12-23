@@ -100,7 +100,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:scaleType="centerCrop"
-                            android:src="@drawable/la_lung" />
+                            android:src="@drawable/bg_grey_corner_5" />
                     </androidx.cardview.widget.CardView>
 
                     <LinearLayout

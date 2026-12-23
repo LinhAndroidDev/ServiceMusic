@@ -22,7 +22,7 @@
 
                 <ImageView
                     android:id="@+id/avatar"
-                    android:src="@drawable/la_lung"
+                    android:src="@drawable/bg_grey_corner_5"
                     android:scaleType="centerCrop"
                     android:layout_width="60dp"
                     android:layout_height="60dp"/>

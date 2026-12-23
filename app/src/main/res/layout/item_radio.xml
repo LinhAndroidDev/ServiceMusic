@@ -21,7 +21,7 @@
                 android:layout_gravity="center"
                 android:importantForAccessibility="no"
                 android:scaleType="centerCrop"
-                tools:src="@drawable/di_de_tro_ve" />
+                tools:src="@drawable/bg_grey_circle" />
 
             <FrameLayout
                 android:id="@+id/viewSelected"
@@ -88,7 +88,7 @@
                 android:layout_gravity="center"
                 android:layout_margin="2dp"
                 android:importantForAccessibility="no"
-                tools:src="@drawable/la_lung" />
+                tools:src="@drawable/bg_grey_circle" />
         </LinearLayout>
     </FrameLayout>
 </layout>
