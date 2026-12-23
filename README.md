@@ -63,11 +63,11 @@ Trên Android 13+ cần cấp **POST_NOTIFICATIONS** để notification media hi
 
 ### Điều hướng
 
-Thanh dưới (`CustomBottomBar`) chuyển năm tab bằng Navigation: **Thư viện**, **Khám phá**, **#zingchart**, **Radio**, **Cá nhân**.
+Thanh dưới (`BottomNavigationView` id `bottomBar`) chuyển năm tab bằng Navigation: **Thư viện**, **Khám phá**, **#zingchart**, **Radio**, **Cá nhân**.
 
 | Màn hình | Mô tả |
 |----------|--------|
-| **Splash** | Màn khởi động. Tải quảng cáo App Open, hiện quảng cáo rồi vào Home. Tải lỗi thì vào Home luôn |
+| **Splash** | Màn khởi động. Tải quảng cáo App Open, xong thì vào Home và hiện quảng cáo đè lên. Tải lỗi thì chỉ vào Home |
 | **Khám phá** | Banner, chủ đề, bài mới, lọc Việt/Quốc tế, kéo để tải lại |
 | **#zingchart** | Top bài hát theo lượt nghe và biểu đồ xếp hạng |
 | **Radio** | Băng chuyền kênh vòng tròn, kênh Tâm trạng & hoạt động, lịch phát sóng, phát live đồng bộ |
@@ -88,7 +88,7 @@ Mini player nằm trên thanh dưới. Tên bài dài chạy ngang, mép chữ �
 - **Catalog** — `FirestoreMusicRepository` đọc `songs`, `singers`, `categories`, `advertisements`.
 - **Hàng đợi phát** — `SongRepository` giữ playlist đang phát trong memory. Bấm một bài thì hàng đợi là danh sách đang nhìn thấy.
 - **Theo tài khoản (Firestore)** — yêu thích, playlist, nghệ sĩ quan tâm, lịch sử tìm kiếm. Chưa đăng nhập thì app yêu cầu đăng nhập trước khi ghi.
-- **Trên máy (Room, version 5)** — bài đã tải và nghe gần đây.
+- **Trên máy (Room, version 5)** — bài đã tải, và nghe gần đây khi chưa đăng nhập. Đã đăng nhập thì nghe gần đây lưu trên Firestore.
 - **Radio** — `RadioStationRepository` đọc kênh và lịch phát từ Supabase, không có thì tự tạo kênh từ catalog Firestore.
 - **Ảnh** — Coil tải ảnh bài hát và ảnh kênh, Glide tải avatar tài khoản. Ảnh tròn dùng `ImageView` thường và để thư viện cắt tròn (`CircleCropTransformation` / `circleCrop()`). Không dùng `CircleImageView`, vì nó làm hỏng hiệu ứng crossfade của Coil.
 
@@ -203,7 +203,7 @@ supabase/                 # Backend Radio live: migration, Edge Function build-r
 | Nghệ sĩ quan tâm | Firestore `followedSingers` | Nút Quan tâm trên màn ca sĩ |
 | Lịch sử tìm kiếm | Firestore | Khi đã đăng nhập |
 | Bài đã tải | Room | Phát được khi không có mạng |
-| Nghe gần đây | Room | Hiện trên Thư viện |
+| Nghe gần đây | Firestore `recentSongs` (đã đăng nhập) / Room (chưa đăng nhập) | Hiện trên Thư viện. Đăng nhập có thể đồng bộ lịch sử trên máy lên tài khoản |
 
 Màn ca sĩ: mục **Thông tin** căn trái, tối đa 3 dòng, **xem thêm** / **thu gọn** nếu dài hơn. **Phát nhạc** phát bài đầu tiên và lấy cả danh sách ca sĩ làm hàng đợi.
 
@@ -211,7 +211,7 @@ Màn ca sĩ: mục **Thông tin** căn trái, tối đa 3 dòng, **xem thêm** /
 
 Top bài hát theo lượt nghe, kèm **LineChart** (MPAndroidChart):
 
-- Ba đường xu hướng. Avatar top bài được vẽ trên điểm chart (`CustomLineChartRenderer`).
+- Ba đường xu hướng (hiện là số liệu mẫu trong code, chưa phải thống kê thật). Avatar top bài được vẽ trên điểm chart (`CustomLineChartRenderer`).
 - Highlight tự chuyển hoặc khi chạm chart. Avatar trượt giữa các điểm.
 - Kéo để tải lại.
 
@@ -284,7 +284,7 @@ Nếu báo `permission denied` khi chạy `./gradlew`, dùng `sh ./gradlew ...` 
 
 Nên thử:
 
-- Splash: quảng cáo đóng thì vào Home. Tải quảng cáo lỗi thì vào Home.
+- Splash: tải quảng cáo xong thì vào Home, quảng cáo hiện đè lên. Tải quảng cáo lỗi thì vào Home.
 - Phát, pause, seek, next, prev, repeat, hẹn giờ tắt.
 - Mini player, player toàn màn, notification.
 - Kéo player xuống để đóng.
@@ -303,6 +303,9 @@ Nên thử:
 |------|----------|
 | [`app/ANDROID_INTEGRATION.md`](app/ANDROID_INTEGRATION.md) | Schema Firestore catalog, data class, query, banner |
 | [`supabase/README.md`](supabase/README.md) | Backend Radio live: bảng, Edge Function, secrets, cron |
+| [`docs/screens/`](docs/screens/README.md) | Tài liệu từng màn hình: mở từ đâu, thao tác, dữ liệu, trường hợp đặc biệt |
+| [`docs/known-issues.md`](docs/known-issues.md) | Lỗi đã biết, chưa sửa: mã lỗi, mức độ, vị trí trong code |
+| [`CLAUDE.md`](CLAUDE.md) | Quy tắc dự án, gồm quy tắc cập nhật tài liệu màn hình khi sửa code |
 
 ## Phiên bản ứng dụng
 
