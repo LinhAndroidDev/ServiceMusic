@@ -16,6 +16,7 @@ import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import coil.imageLoader
+import coil.memory.MemoryCache
 import coil.request.Disposable
 import coil.request.ImageRequest
 import com.example.serviceandroid.R
@@ -175,10 +176,12 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
     /** Shows [station]'s name, description and cover in the header, with a fade. */
     private fun bindHeader(station: Radio) {
         if (station.id == headerStationId) return
+        // The first station after the view is (re)created is shown at once when it is cached.
+        val firstBind = headerStationId == null
         headerStationId = station.id
         binding.tvStationName.fadeToText(station.name)
         binding.tvStationDescription.fadeToText(station.description)
-        crossfadeBackground(station.coverUrl)
+        showBackground(station.coverUrl, preferCached = firstBind)
         bindNowPlaying()
     }
 
@@ -196,12 +199,26 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
         }
     }
 
-    private fun crossfadeBackground(url: String) {
+    /**
+     * Shows the station cover behind the header. With [preferCached] a cover already in memory
+     * replaces the placeholder at once, so coming back to the screen does not fade in again;
+     * otherwise it crossfades from what is shown now.
+     */
+    private fun showBackground(url: String, preferCached: Boolean) {
         if (url.isBlank()) return
         backgroundRequest?.dispose()
         val context = requireContext()
+        // Own cache key: other screens cache small thumbnails of the same URL.
+        val cacheKey = MemoryCache.Key(HEADER_CACHE_PREFIX + url)
+        if (preferCached) {
+            context.imageLoader.memoryCache?.get(cacheKey)?.let { cached ->
+                binding.imgBackground.setImageBitmap(cached.bitmap)
+                return
+            }
+        }
         val request = ImageRequest.Builder(context)
             .data(url)
+            .memoryCacheKey(cacheKey)
             .size(resources.displayMetrics.widthPixels)
             .target { drawable -> binding.imgBackground.crossfadeTo(drawable) }
             .build()
@@ -273,5 +290,6 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
 
     private companion object {
         const val FADE_DURATION_MS = 150L
+        const val HEADER_CACHE_PREFIX = "radio_header:"
     }
 }

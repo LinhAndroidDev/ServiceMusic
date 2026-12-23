@@ -12,6 +12,8 @@
 
     //background
     <color name="background">#f7f7f7</color>
+    <!-- Radio header before the station cover is loaded. -->
+    <color name="radio_header_placeholder">#2A2A2E</color>
     <color name="bg_blue">#1EB3F6</color>
     <color name="blue">#076bf7</color>
     <color name="blue_light">#C9EEFF</color>

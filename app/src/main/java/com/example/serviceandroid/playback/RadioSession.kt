@@ -67,6 +67,9 @@ class RadioSession @Inject constructor(
         }
     }
 
+    /** The station tuned in to right now, read without waiting for [activeStation]. */
+    val currentStation: Radio? get() = liveState.program.value?.station
+
     fun isTunedIn(station: Radio): Boolean = liveState.program.value?.station?.id == station.id
 
     /** Tunes in to [station] and starts playing. Returns false if it has nothing to play. */

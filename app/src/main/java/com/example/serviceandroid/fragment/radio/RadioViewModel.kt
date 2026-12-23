@@ -7,6 +7,7 @@ import com.example.serviceandroid.data.radio.RadioStationRepository
 import com.example.serviceandroid.model.Radio
 import com.example.serviceandroid.model.Song
 import com.example.serviceandroid.playback.PlaybackStateHolder
+import com.example.serviceandroid.playback.PlaybackUiState
 import com.example.serviceandroid.playback.RadioSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -49,11 +50,14 @@ class RadioViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(RadioUiState())
     val uiState: StateFlow<RadioUiState> = _uiState.asStateFlow()
 
+    // Starts from the current state, so a screen opened while a station plays can show it at once.
     val nowPlaying: StateFlow<RadioNowPlaying> =
-        combine(radioSession.activeStation, playbackStateHolder.state) { station, playback ->
-            if (station == null) RadioNowPlaying()
-            else RadioNowPlaying(station.id, playback.isPlaying, playback.currentSong)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RadioNowPlaying())
+        combine(radioSession.activeStation, playbackStateHolder.state, ::nowPlayingOf)
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                nowPlayingOf(radioSession.currentStation, playbackStateHolder.state.value),
+            )
 
     private val _moods = MutableStateFlow<List<Radio>>(emptyList())
     val moods: StateFlow<List<Radio>> = _moods.asStateFlow()
@@ -76,6 +80,10 @@ class RadioViewModel @Inject constructor(
     }
 
     private var tuneJob: Job? = null
+
+    private fun nowPlayingOf(station: Radio?, playback: PlaybackUiState) =
+        if (station == null) RadioNowPlaying()
+        else RadioNowPlaying(station.id, playback.isPlaying, playback.currentSong)
 
     /** Opens the player if [station] is already on air, otherwise tunes in to it. */
     fun onStationClicked(context: Context, station: Radio) {
