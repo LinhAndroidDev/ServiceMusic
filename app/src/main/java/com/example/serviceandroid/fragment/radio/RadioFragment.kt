@@ -45,6 +45,8 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
     private val moodAdapter = MoodAndActivityAdapter()
     private lateinit var radioLayoutManager: ArcLayoutManager
     private var headerStationId: String? = null
+    /** True while the carousel moves because of the user, not because of the code. */
+    private var userScrolling = false
     private var backgroundRequest: Disposable? = null
 
     @SuppressLint("ClickableViewAccessibility", "ResourceAsColor")
@@ -54,6 +56,7 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
         setColorTint(binding.header.search, R.color.white)
         setColorTint(binding.header.micro, R.color.white)
         headerStationId = null
+        userScrolling = false
         setUpRadioCarousel()
         observeViewModel()
 
@@ -72,6 +75,7 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
 
         radioAdapter.onItemClick = { position ->
             if (position != radioLayoutManager.centerPosition) {
+                userScrolling = true
                 binding.rcvRadio.smoothScrollToPosition(position)
             } else {
                 radioAdapter.stationAt(position)?.let {
@@ -81,7 +85,14 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
         }
         binding.rcvRadio.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) onCenterChanged()
+                when (newState) {
+                    RecyclerView.SCROLL_STATE_DRAGGING -> userScrolling = true
+                    RecyclerView.SCROLL_STATE_IDLE -> {
+                        val byUser = userScrolling
+                        userScrolling = false
+                        onCenterChanged(byUser)
+                    }
+                }
             }
         })
     }
@@ -148,10 +159,17 @@ class RadioFragment : BaseFragment<FragmentRadioBinding>() {
         bindHeader(stations[onAirIndex.coerceAtLeast(0)])
     }
 
-    private fun onCenterChanged() {
+    /**
+     * The carousel stopped. When the user moved it to another station, that station starts
+     * playing what it has on air; opening the screen never starts playback by itself.
+     */
+    private fun onCenterChanged(byUser: Boolean) {
         val position = radioLayoutManager.centerPosition
         radioAdapter.select(position)
-        radioAdapter.stationAt(position)?.let(::bindHeader)
+        val station = radioAdapter.stationAt(position) ?: return
+        val changed = station.id != headerStationId
+        bindHeader(station)
+        if (byUser && changed) viewModel.onStationSwiped(requireContext(), station)
     }
 
     /** Shows [station]'s name, description and cover in the header, with a fade. */

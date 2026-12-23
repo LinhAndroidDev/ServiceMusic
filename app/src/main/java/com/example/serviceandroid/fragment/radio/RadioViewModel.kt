@@ -9,6 +9,8 @@ import com.example.serviceandroid.model.Song
 import com.example.serviceandroid.playback.PlaybackStateHolder
 import com.example.serviceandroid.playback.RadioSession
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -73,6 +75,8 @@ class RadioViewModel @Inject constructor(
         }
     }
 
+    private var tuneJob: Job? = null
+
     /** Opens the player if [station] is already on air, otherwise tunes in to it. */
     fun onStationClicked(context: Context, station: Radio) {
         val current = nowPlaying.value
@@ -80,12 +84,48 @@ class RadioViewModel @Inject constructor(
             _events.trySend(RadioEvent.OpenPlayer(current.song.id))
             return
         }
-        if (_loadingStationId.value != null) return
-        viewModelScope.launch {
-            _loadingStationId.value = station.id
-            val started = runCatching { radioSession.play(context, station) }.getOrDefault(false)
-            _loadingStationId.value = null
-            if (!started) _events.trySend(RadioEvent.PlayFailed)
+        tuneIn(context, station)
+    }
+
+    /**
+     * The user scrolled the carousel to [station]: switch to it and join what it has on air,
+     * without opening the player. Nothing happens if it is already on air.
+     */
+    fun onStationSwiped(context: Context, station: Radio) {
+        val current = nowPlaying.value
+        if (current.stationId == station.id && current.song != null) {
+            // Back on the station that is playing: drop a switch still loading elsewhere.
+            cancelTuning()
+            return
         }
+        tuneIn(context, station)
+    }
+
+    /** Starts [station], replacing a station that is still loading. */
+    private fun tuneIn(context: Context, station: Radio) {
+        if (_loadingStationId.value == station.id) return
+        tuneJob?.cancel()
+        tuneJob = viewModelScope.launch {
+            _loadingStationId.value = station.id
+            try {
+                val started = try {
+                    radioSession.play(context, station)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    false
+                }
+                if (!started) _events.trySend(RadioEvent.PlayFailed)
+            } finally {
+                // A newer station may already be loading; leave its indicator alone.
+                if (_loadingStationId.value == station.id) _loadingStationId.value = null
+            }
+        }
+    }
+
+    private fun cancelTuning() {
+        tuneJob?.cancel()
+        tuneJob = null
+        _loadingStationId.value = null
     }
 }
