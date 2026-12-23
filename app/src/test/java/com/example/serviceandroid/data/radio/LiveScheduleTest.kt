@@ -75,6 +75,19 @@ class LiveScheduleTest {
     }
 
     @Test
+    fun slotAtUsesTheGivenProgramStart() {
+        // A Supabase program starts at its own time instead of EPOCH_MS.
+        val program = listOf(song("a", 100), song("b", 200))
+        val start = 1_900_000_000_000L
+        val slot = LiveSchedule.slotAt(program, start + 120_000, epochMs = start)!!
+        assertEquals("b", slot.song.id)
+        assertEquals(20_000L, slot.offsetMs)
+        assertEquals(start + 100_000, slot.startMs)
+        // Same program, same instant, same start → same answer on every device.
+        assertEquals(slot, LiveSchedule.slotAt(program.toList(), start + 120_000, start))
+    }
+
+    @Test
     fun emptyProgramHasNoSlot() {
         assertEquals(null, LiveSchedule.slotAt(emptyList(), 0))
     }

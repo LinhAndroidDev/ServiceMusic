@@ -26,6 +26,8 @@ data class ScheduleEntry(
 /**
  * Plays a [Radio] station as live radio: what is on air is decided by the clock
  * (see [LiveSchedule]), so everyone tuned in to a station hears the same song at the same time.
+ * The program and its start time come from Supabase when available, and the clock is corrected
+ * to the server's ([LiveClock]).
  * Tuning in joins the broadcast in the middle of the song that is on air.
  *
  * [MusicService] keeps playback in step with the clock while [LiveRadioState] holds a program.
@@ -38,6 +40,7 @@ class RadioSession @Inject constructor(
     private val songRepository: SongRepository,
     private val connector: MusicServiceConnector,
     private val liveState: LiveRadioState,
+    private val clock: LiveClock,
     stateHolder: PlaybackStateHolder,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -46,9 +49,13 @@ class RadioSession @Inject constructor(
     val activeStation: Flow<Radio?> =
         liveState.program.map { it?.station }.distinctUntilChanged()
 
-    private class CachedProgram(val songs: List<Song>, val loadedAtMs: Long)
+    /** A station's loop: [songs] in order, the first loop starting at [epochMs]. */
+    private class Program(val songs: List<Song>, val epochMs: Long)
 
-    private val programs = mutableMapOf<String, CachedProgram>()
+    private class CachedProgram(val program: Program, val loadedAtMs: Long)
+
+    /** On-device programs, used when the station did not come from Supabase. */
+    private val localPrograms = mutableMapOf<String, CachedProgram>()
     private var queueHeadId: String? = null
 
     init {
@@ -64,14 +71,16 @@ class RadioSession @Inject constructor(
 
     /** Tunes in to [station] and starts playing. Returns false if it has nothing to play. */
     suspend fun play(context: Context, station: Radio): Boolean {
+        clock.syncIfStale()
         val program = programFor(station)
-        val slot = LiveSchedule.slotAt(program, System.currentTimeMillis()) ?: return false
+        val songs = program.songs
+        val slot = LiveSchedule.slotAt(songs, clock.now(), program.epochMs) ?: return false
 
         // Queue = the loop starting at the song on air, so "what comes next" matches the clock.
-        val queue = program.drop(slot.index) + program.take(slot.index)
+        val queue = songs.drop(slot.index) + songs.take(slot.index)
         queueHeadId = queue.first().id
         songRepository.setPlaybackQueue(queue)
-        liveState.tuneIn(LiveProgram(station, program))
+        liveState.tuneIn(LiveProgram(station, songs, program.epochMs))
         connector.playSong(context.applicationContext, slot.song, slot.offsetMs.toInt())
         if (station.sleepTimerMinutes > 0) {
             connector.setSleepTimer(
@@ -85,19 +94,30 @@ class RadioSession @Inject constructor(
 
     /** What [station] has on air now and next, with start times from the live clock. */
     suspend fun getSchedule(station: Radio): List<ScheduleEntry> {
+        clock.syncIfStale()
         val program = programFor(station)
-        val slot = LiveSchedule.slotAt(program, System.currentTimeMillis()) ?: return emptyList()
-        return LiveSchedule.upcoming(program, slot, SCHEDULE_SIZE.coerceAtMost(program.size * 2))
+        val songs = program.songs
+        val slot = LiveSchedule.slotAt(songs, clock.now(), program.epochMs) ?: return emptyList()
+        return LiveSchedule.upcoming(songs, slot, SCHEDULE_SIZE.coerceAtMost(songs.size * 2))
             .mapIndexed { i, s -> ScheduleEntry(s.song, s.startMs, isOnAir = i == 0) }
     }
 
-    private suspend fun programFor(station: Radio): List<Song> {
-        liveState.program.value?.takeIf { it.station.id == station.id }?.let { return it.songs }
+    private suspend fun programFor(station: Radio): Program {
+        liveState.program.value?.takeIf { it.station.id == station.id }?.let {
+            return Program(it.songs, it.epochMs)
+        }
+        // Supabase: the server already fixed the order and start time; play it as is.
+        stationRepository.remoteProgram(station)?.let { remote ->
+            val songs = remote.songs.filter { it.durationSec > 0 }.distinctBy { it.id }
+            if (songs.isNotEmpty()) return Program(songs, remote.programStartedAtMs)
+        }
+        // Offline or not configured: derive the same order on every device from the ids.
         val now = System.currentTimeMillis()
-        programs[station.id]?.takeIf { now - it.loadedAtMs < CACHE_MS }?.let { return it.songs }
+        localPrograms[station.id]?.takeIf { now - it.loadedAtMs < CACHE_MS }?.let { return it.program }
         val songs = LiveSchedule.program(station.id, stationRepository.getSongs(station))
-        if (songs.isNotEmpty()) programs[station.id] = CachedProgram(songs, now)
-        return songs
+        val program = Program(songs, LiveSchedule.EPOCH_MS)
+        if (songs.isNotEmpty()) localPrograms[station.id] = CachedProgram(program, now)
+        return program
     }
 
     private fun onCurrentSongChanged(songId: String?) {

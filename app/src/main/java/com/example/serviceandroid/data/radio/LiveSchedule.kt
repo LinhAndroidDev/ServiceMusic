@@ -33,11 +33,15 @@ object LiveSchedule {
             .distinctBy { it.id }
             .sortedWith(compareBy<Song>({ hash("$stationId|${it.id}") }, { it.id }))
 
-    /** The slot on air at [nowMs], or null for an empty [program]. */
-    fun slotAt(program: List<Song>, nowMs: Long): Slot? {
+    /**
+     * The slot on air at [nowMs], or null for an empty [program]. [epochMs] is when the first
+     * loop started: [EPOCH_MS] for on-device programs, the server's start time for Supabase ones.
+     */
+    fun slotAt(program: List<Song>, nowMs: Long, epochMs: Long = EPOCH_MS): Slot? {
         if (program.isEmpty()) return null
         val loopMs = program.sumOf(::durationMs)
-        val position = Math.floorMod(nowMs - EPOCH_MS, loopMs)
+        if (loopMs <= 0) return null
+        val position = Math.floorMod(nowMs - epochMs, loopMs)
         var start = 0L
         for ((index, song) in program.withIndex()) {
             val end = start + durationMs(song)

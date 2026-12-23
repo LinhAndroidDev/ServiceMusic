@@ -20,3 +20,7 @@ local.properties
 /.idea/markdown.xml
 /.idea/misc.xml
 /.idea/runConfigurations.xml
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/

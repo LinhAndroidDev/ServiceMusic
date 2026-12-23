@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -7,6 +9,15 @@ plugins {
     id("androidx.navigation.safeargs.kotlin")
     id("com.google.gms.google-services")
 }
+
+/** Values kept out of git: local.properties is ignored. */
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use(::load)
+}
+
+fun localString(name: String): String =
+    "\"" + localProperties.getProperty(name, "").trim().replace("\"", "\\\"") + "\""
 
 android {
     namespace = "com.example.serviceandroid"
@@ -20,6 +31,10 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Live radio schedule (Supabase). Empty values fall back to the on-device schedule.
+        buildConfigField("String", "SUPABASE_URL", localString("SUPABASE_URL"))
+        buildConfigField("String", "SUPABASE_ANON_KEY", localString("SUPABASE_ANON_KEY"))
 
         javaCompileOptions {
             annotationProcessorOptions {

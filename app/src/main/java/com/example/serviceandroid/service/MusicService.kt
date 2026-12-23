@@ -37,6 +37,7 @@ import com.example.serviceandroid.helper.MyApplication
 import com.example.serviceandroid.model.Action
 import com.example.serviceandroid.model.Repeat
 import com.example.serviceandroid.model.Song
+import com.example.serviceandroid.playback.LiveClock
 import com.example.serviceandroid.playback.LiveProgram
 import com.example.serviceandroid.playback.LiveRadioState
 import com.example.serviceandroid.playback.PlaybackStateHolder
@@ -66,6 +67,9 @@ class MusicService : Service() {
 
     @Inject
     lateinit var liveRadioState: LiveRadioState
+
+    @Inject
+    lateinit var liveClock: LiveClock
 
     @Inject
     lateinit var prefs: SharePreferenceRepository
@@ -360,12 +364,12 @@ class MusicService : Service() {
     /** Where [song] is on the live clock right now, or null if it is not the song on air. */
     private fun liveOffsetMsFor(song: Song): Int? {
         val live = liveRadioState.program.value ?: return null
-        val slot = live.slotAt(System.currentTimeMillis()) ?: return null
+        val slot = live.slotAt(liveClock.now()) ?: return null
         return if (slot.song.id == song.id) slot.offsetMs.toInt() else null
     }
 
     private fun isInLiveSync(live: LiveProgram, player: ExoPlayer): Boolean {
-        val slot = live.slotAt(System.currentTimeMillis()) ?: return true
+        val slot = live.slotAt(liveClock.now()) ?: return true
         val current = currentSongOrNull() ?: return false
         return slot.song.id == current.id &&
             kotlin.math.abs(player.currentPosition - slot.offsetMs) < LIVE_DRIFT_MS
@@ -376,7 +380,7 @@ class MusicService : Service() {
      * than its scheduled length the clock still points at it, so move on to the next song.
      */
     private fun resyncLive(live: LiveProgram, finishedSongId: String?) {
-        val slot = live.slotAt(System.currentTimeMillis()) ?: return
+        val slot = live.slotAt(liveClock.now()) ?: return
         if (finishedSongId != null && slot.song.id == finishedSongId) {
             val next = live.songs[(slot.index + 1) % live.songs.size]
             playSongInternal(next, 0)

@@ -9,9 +9,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The looping [songs] of a live [station] that the player is tuned in to. */
-data class LiveProgram(val station: Radio, val songs: List<Song>) {
-    fun slotAt(nowMs: Long): LiveSchedule.Slot? = LiveSchedule.slotAt(songs, nowMs)
+/**
+ * The looping [songs] of a live [station] that the player is tuned in to; the first loop
+ * started at [epochMs].
+ */
+data class LiveProgram(
+    val station: Radio,
+    val songs: List<Song>,
+    val epochMs: Long = LiveSchedule.EPOCH_MS,
+) {
+    fun slotAt(nowMs: Long): LiveSchedule.Slot? = LiveSchedule.slotAt(songs, nowMs, epochMs)
 }
 
 /**
