@@ -66,15 +66,16 @@ class MusicServiceConnector @Inject constructor() {
         )
     }
 
-    fun playSong(context: Context, song: Song) {
+    fun playSong(context: Context, song: Song, startPositionMs: Int = 0) {
         val binder = musicBinder
         if (binder != null) {
-            binder.playSong(song)
+            binder.playSong(song, startPositionMs)
         } else {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, MusicService::class.java).apply {
                     putExtra(Constants.EXTRA_START_SONG, song)
+                    putExtra(Constants.EXTRA_START_POSITION_MS, startPositionMs)
                 }
             )
         }

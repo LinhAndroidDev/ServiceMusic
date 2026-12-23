@@ -1,6 +1,7 @@
 package com.example.serviceandroid.playback
 
 import android.content.Context
+import com.example.serviceandroid.data.radio.LiveSchedule
 import com.example.serviceandroid.data.radio.RadioStationRepository
 import com.example.serviceandroid.data.repository.SongRepository
 import com.example.serviceandroid.model.Radio
@@ -8,9 +9,7 @@ import com.example.serviceandroid.model.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -25,53 +24,55 @@ data class ScheduleEntry(
 )
 
 /**
- * Plays a [Radio] station as a never-ending queue: the station's songs are
- * shuffled into the playback queue, and a fresh shuffle is appended whenever
- * playback gets close to the end.
+ * Plays a [Radio] station as live radio: what is on air is decided by the clock
+ * (see [LiveSchedule]), so everyone tuned in to a station hears the same song at the same time.
+ * Tuning in joins the broadcast in the middle of the song that is on air.
  *
- * The station stops being "active" as soon as the user plays something else
- * (the queue no longer starts with the station's first song) or clears the player.
+ * [MusicService] keeps playback in step with the clock while [LiveRadioState] holds a program.
+ * The station stops being live as soon as the user plays something else (the queue no longer
+ * starts with the song that was on air) or clears the player.
  */
 @Singleton
 class RadioSession @Inject constructor(
     private val stationRepository: RadioStationRepository,
     private val songRepository: SongRepository,
     private val connector: MusicServiceConnector,
-    private val stateHolder: PlaybackStateHolder,
+    private val liveState: LiveRadioState,
+    stateHolder: PlaybackStateHolder,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val _activeStation = MutableStateFlow<Radio?>(null)
-    val activeStation: StateFlow<Radio?> = _activeStation.asStateFlow()
+    /** The station the player is tuned in to, if any. */
+    val activeStation: Flow<Radio?> =
+        liveState.program.map { it?.station }.distinctUntilChanged()
 
-    /**
-     * Shuffled order planned for stations that are not on air, so the schedule the user
-     * sees is the order that actually plays when they tune in.
-     */
-    private val plannedSongs = mutableMapOf<String, List<Song>>()
+    private class CachedProgram(val songs: List<Song>, val loadedAtMs: Long)
 
-    private var stationSongs: List<Song> = emptyList()
+    private val programs = mutableMapOf<String, CachedProgram>()
     private var queueHeadId: String? = null
 
     init {
         scope.launch {
             stateHolder.state
-                .map { it.currentSong?.id to it.queueIndex }
+                .map { it.currentSong?.id }
                 .distinctUntilChanged()
-                .collect { (songId, index) -> onPlaybackMoved(songId, index) }
+                .collect(::onCurrentSongChanged)
         }
     }
 
-    /** Loads [station]'s songs and starts playing. Returns false if it has none. */
+    fun isTunedIn(station: Radio): Boolean = liveState.program.value?.station?.id == station.id
+
+    /** Tunes in to [station] and starts playing. Returns false if it has nothing to play. */
     suspend fun play(context: Context, station: Radio): Boolean {
-        val songs = plannedSongsFor(station)
-        plannedSongs.remove(station.id)
-        if (songs.isEmpty()) return false
-        stationSongs = songs
-        queueHeadId = songs.first().id
-        songRepository.setPlaybackQueue(songs)
-        _activeStation.value = station
-        connector.playSong(context.applicationContext, songs.first())
+        val program = programFor(station)
+        val slot = LiveSchedule.slotAt(program, System.currentTimeMillis()) ?: return false
+
+        // Queue = the loop starting at the song on air, so "what comes next" matches the clock.
+        val queue = program.drop(slot.index) + program.take(slot.index)
+        queueHeadId = queue.first().id
+        songRepository.setPlaybackQueue(queue)
+        liveState.tuneIn(LiveProgram(station, program))
+        connector.playSong(context.applicationContext, slot.song, slot.offsetMs.toInt())
         if (station.sleepTimerMinutes > 0) {
             connector.setSleepTimer(
                 context.applicationContext,
@@ -82,70 +83,34 @@ class RadioSession @Inject constructor(
         return true
     }
 
-    /**
-     * Upcoming songs of [station] with estimated start times. For the station on air this is
-     * the current song followed by the real queue; otherwise it is the planned order, starting now.
-     */
+    /** What [station] has on air now and next, with start times from the live clock. */
     suspend fun getSchedule(station: Radio): List<ScheduleEntry> {
-        val now = System.currentTimeMillis()
-        val onAir = _activeStation.value?.id == station.id
-        val songs: List<Song>
-        var start = now
-        if (onAir) {
-            val state = stateHolder.state.value
-            val queue = songRepository.getPlaylist()
-            songs = queue.drop(state.queueIndex.coerceAtLeast(0)).take(SCHEDULE_SIZE)
-            start = now - state.positionMs
-        } else {
-            songs = plannedSongsFor(station).take(SCHEDULE_SIZE)
-        }
-        return songs.mapIndexed { index, song ->
-            ScheduleEntry(song, start, isOnAir = onAir && index == 0).also {
-                start += songDurationMs(song)
-            }
-        }
+        val program = programFor(station)
+        val slot = LiveSchedule.slotAt(program, System.currentTimeMillis()) ?: return emptyList()
+        return LiveSchedule.upcoming(program, slot, SCHEDULE_SIZE.coerceAtMost(program.size * 2))
+            .mapIndexed { i, s -> ScheduleEntry(s.song, s.startMs, isOnAir = i == 0) }
     }
 
-    private suspend fun plannedSongsFor(station: Radio): List<Song> {
-        plannedSongs[station.id]?.let { return it }
-        val songs = stationRepository.getSongs(station)
-        if (songs.isNotEmpty()) plannedSongs[station.id] = songs
+    private suspend fun programFor(station: Radio): List<Song> {
+        liveState.program.value?.takeIf { it.station.id == station.id }?.let { return it.songs }
+        val now = System.currentTimeMillis()
+        programs[station.id]?.takeIf { now - it.loadedAtMs < CACHE_MS }?.let { return it.songs }
+        val songs = LiveSchedule.program(station.id, stationRepository.getSongs(station))
+        if (songs.isNotEmpty()) programs[station.id] = CachedProgram(songs, now)
         return songs
     }
 
-    private fun songDurationMs(song: Song): Long =
-        (song.durationSec.takeIf { it > 0 } ?: DEFAULT_DURATION_SEC) * 1000L
-
-    private fun onPlaybackMoved(songId: String?, index: Int) {
-        if (_activeStation.value == null) return
-        val queue = songRepository.getPlaylist()
-        if (songId == null || queue.firstOrNull()?.id != queueHeadId) {
-            stop()
-            return
+    private fun onCurrentSongChanged(songId: String?) {
+        if (liveState.program.value == null) return
+        if (songId == null || songRepository.getPlaylist().firstOrNull()?.id != queueHeadId) {
+            liveState.tuneOut()
+            queueHeadId = null
         }
-        if (index >= queue.size - REFILL_THRESHOLD) {
-            songRepository.appendToPlaybackQueue(nextRound(lastId = queue.lastOrNull()?.id))
-        }
-    }
-
-    /** A new shuffle of the station that does not repeat the song just queued. */
-    private fun nextRound(lastId: String?): List<Song> {
-        val round = stationSongs.shuffled()
-        if (round.size > 1 && round.first().id == lastId) return round.drop(1) + round.first()
-        return round
-    }
-
-    private fun stop() {
-        _activeStation.value = null
-        stationSongs = emptyList()
-        queueHeadId = null
     }
 
     private companion object {
-        /** Append more songs once the current song is this close to the end of the queue. */
-        const val REFILL_THRESHOLD = 2
         const val SCHEDULE_SIZE = 15
-        /** Used for songs without a known length. */
-        const val DEFAULT_DURATION_SEC = 240L
+        /** How long a station's songs are reused before they are loaded again. */
+        const val CACHE_MS = 10 * 60_000L
     }
 }

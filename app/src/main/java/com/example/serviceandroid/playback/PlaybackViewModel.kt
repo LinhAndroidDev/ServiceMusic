@@ -9,9 +9,12 @@ import com.example.serviceandroid.database.repository.FavouriteSongRepository
 import com.example.serviceandroid.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -21,10 +24,16 @@ class PlaybackViewModel @Inject constructor(
     private val stateHolder: PlaybackStateHolder,
     private val connector: MusicServiceConnector,
     private val favouriteSongRepository: FavouriteSongRepository,
+    liveRadioState: LiveRadioState,
 ) : ViewModel() {
 
     val playbackState: StateFlow<PlaybackUiState> = stateHolder.state
     val sleepTimerState: StateFlow<SleepTimerState> = stateHolder.sleepTimer
+
+    /** True while tuned in to a live radio station: no seeking, skipping or shuffling. */
+    val isLive: StateFlow<Boolean> = liveRadioState.program
+        .map { it != null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, liveRadioState.program.value != null)
 
     private val _miniPlayerIsFavourite = MutableStateFlow(false)
     val miniPlayerIsFavourite: StateFlow<Boolean> = _miniPlayerIsFavourite.asStateFlow()

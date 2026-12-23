@@ -42,7 +42,7 @@ class BottomSheetRadioSchedule :
                     binding.btnSchedulePlay.isEnabled = !state.isLoading && state.entries.isNotEmpty()
                     binding.btnSchedulePlay.alpha = if (binding.btnSchedulePlay.isEnabled) 1f else 0.5f
                     binding.btnSchedulePlay.setText(
-                        if (state.isOnAir) R.string.radio_schedule_open_player
+                        if (state.isTunedIn) R.string.radio_schedule_open_player
                         else R.string.radio_schedule_listen,
                     )
                 }

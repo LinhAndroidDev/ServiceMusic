@@ -35,7 +35,7 @@ class RadioStationRepository @Inject constructor(
         return stations
     }
 
-    /** Playable songs of [station], in random order. */
+    /** Playable songs of [station]. The order is not meaningful; see [LiveSchedule.program]. */
     suspend fun getSongs(station: Radio): List<Song> {
         val documents = when (station.source) {
             RadioSource.TOP -> firestore.getTopSongs(limit = SONGS_PER_STATION)
@@ -49,7 +49,6 @@ class RadioStationRepository @Inject constructor(
             .filter { it.audioUrl.isNotBlank() }
             .distinctBy { it.id }
             .map { it.toDomainSong() }
-            .shuffled()
     }
 
     @Volatile

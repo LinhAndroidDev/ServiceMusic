@@ -16,9 +16,9 @@ import javax.inject.Inject
 data class RadioScheduleUiState(
     val entries: List<ScheduleEntry> = emptyList(),
     val isLoading: Boolean = true,
-) {
-    val isOnAir: Boolean get() = entries.firstOrNull()?.isOnAir == true
-}
+    /** The player is tuned in to this station. */
+    val isTunedIn: Boolean = false,
+)
 
 @HiltViewModel
 class RadioScheduleViewModel @Inject constructor(
@@ -36,7 +36,11 @@ class RadioScheduleViewModel @Inject constructor(
             val entries = station
                 ?.let { runCatching { radioSession.getSchedule(it) }.getOrDefault(emptyList()) }
                 .orEmpty()
-            _uiState.value = RadioScheduleUiState(entries = entries, isLoading = false)
+            _uiState.value = RadioScheduleUiState(
+                entries = entries,
+                isLoading = false,
+                isTunedIn = station?.let(radioSession::isTunedIn) == true,
+            )
         }
     }
 }

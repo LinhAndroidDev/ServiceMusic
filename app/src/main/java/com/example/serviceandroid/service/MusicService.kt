@@ -37,6 +37,8 @@ import com.example.serviceandroid.helper.MyApplication
 import com.example.serviceandroid.model.Action
 import com.example.serviceandroid.model.Repeat
 import com.example.serviceandroid.model.Song
+import com.example.serviceandroid.playback.LiveProgram
+import com.example.serviceandroid.playback.LiveRadioState
 import com.example.serviceandroid.playback.PlaybackStateHolder
 import com.example.serviceandroid.playback.PlaybackUiState
 import com.example.serviceandroid.playback.SleepTimerOption
@@ -61,6 +63,9 @@ class MusicService : Service() {
 
     @Inject
     lateinit var songRepository: SongRepository
+
+    @Inject
+    lateinit var liveRadioState: LiveRadioState
 
     @Inject
     lateinit var prefs: SharePreferenceRepository
@@ -90,6 +95,7 @@ class MusicService : Service() {
 
     private var pendingStartPositionMs: Int = 0
     private var pendingAutoStart: Boolean = true
+    private var liveCorrectionPending: Boolean = false
     private var pendingSong: Song? = null
     private var pendingGeneration: Int = 0
     private var viewsIncrementedForSongId: String? = null
@@ -199,7 +205,8 @@ class MusicService : Service() {
     }
 
     inner class MusicBinder : Binder() {
-        fun playSong(song: Song) = playSongInternal(song)
+        fun playSong(song: Song, startPositionMs: Int = 0) =
+            playSongInternal(song, startPositionMs)
         fun pause() = pauseInternal()
         fun resume() = resumeInternal()
         fun next() = nextInternal()
@@ -283,7 +290,10 @@ class MusicService : Service() {
             intent.getParcelableExtra(Constants.EXTRA_START_SONG)
         }
         if (startSong != null) {
-            playSongInternal(startSong)
+            playSongInternal(
+                startSong,
+                intent.getIntExtra(Constants.EXTRA_START_POSITION_MS, 0).coerceAtLeast(0),
+            )
         }
         return START_STICKY
     }
@@ -337,14 +347,45 @@ class MusicService : Service() {
 
     private fun applyRepeatMode() {
         val player = exoPlayer ?: return
-        player.repeatMode = if (prefs.getTypeRepeat() == Repeat.REPEAT_ONE) {
+        // A live station never repeats one song: the clock decides what plays next.
+        player.repeatMode = if (liveRadioState.program.value == null &&
+            prefs.getTypeRepeat() == Repeat.REPEAT_ONE
+        ) {
             Player.REPEAT_MODE_ONE
         } else {
             Player.REPEAT_MODE_OFF
         }
     }
 
-    fun playSongInternal(song: Song) {
+    /** Where [song] is on the live clock right now, or null if it is not the song on air. */
+    private fun liveOffsetMsFor(song: Song): Int? {
+        val live = liveRadioState.program.value ?: return null
+        val slot = live.slotAt(System.currentTimeMillis()) ?: return null
+        return if (slot.song.id == song.id) slot.offsetMs.toInt() else null
+    }
+
+    private fun isInLiveSync(live: LiveProgram, player: ExoPlayer): Boolean {
+        val slot = live.slotAt(System.currentTimeMillis()) ?: return true
+        val current = currentSongOrNull() ?: return false
+        return slot.song.id == current.id &&
+            kotlin.math.abs(player.currentPosition - slot.offsetMs) < LIVE_DRIFT_MS
+    }
+
+    /**
+     * Plays whatever the clock says is on air. If the file that just ended was a little shorter
+     * than its scheduled length the clock still points at it, so move on to the next song.
+     */
+    private fun resyncLive(live: LiveProgram, finishedSongId: String?) {
+        val slot = live.slotAt(System.currentTimeMillis()) ?: return
+        if (finishedSongId != null && slot.song.id == finishedSongId) {
+            val next = live.songs[(slot.index + 1) % live.songs.size]
+            playSongInternal(next, 0)
+            return
+        }
+        playSongInternal(slot.song, slot.offsetMs.toInt())
+    }
+
+    fun playSongInternal(song: Song, startPositionMs: Int = 0) {
         ensureMediaSession()
         stopProgressTicker()
         playbackNeedsReprepare = false
@@ -369,7 +410,7 @@ class MusicService : Service() {
                 currentSong = resolved,
                 queueIndex = index,
                 isPlaying = false,
-                positionMs = 0,
+                positionMs = startPositionMs,
                 durationMs = estimatedDurationMs,
                 hasActivePlayer = true,
                 isShuffleEnabled = songRepository.isShuffleEnabled(),
@@ -377,10 +418,11 @@ class MusicService : Service() {
         }
         updateMediaSessionPlaybackState()
         showForegroundWithPlaceholder(resolved)
-        startStreaming(resolved, startPositionMs = 0, autoStart = true)
+        startStreaming(resolved, startPositionMs = startPositionMs, autoStart = true)
     }
 
     private fun toggleShuffleInternal() {
+        if (liveRadioState.program.value != null) return
         ensureActiveSessionOrRestore()
         val songId = currentSongOrNull()?.id.orEmpty()
         val enabled = !songRepository.isShuffleEnabled()
@@ -405,6 +447,7 @@ class MusicService : Service() {
         playbackNeedsReprepare = false
         val generation = ++prepareGeneration
         pendingGeneration = generation
+        liveCorrectionPending = true
         pendingSong = resolved
         pendingStartPositionMs = startPositionMs
         pendingAutoStart = autoStart
@@ -438,11 +481,19 @@ class MusicService : Service() {
         playbackNeedsReprepare = false
         applyRepeatMode()
 
+        // Preparing the stream takes time; a live station starts where the clock says it is now.
+        // Only on the first READY of a prepare: every seek makes the player report READY again.
+        val startMs = if (liveCorrectionPending) {
+            liveOffsetMsFor(resolved) ?: pendingStartPositionMs
+        } else {
+            pendingStartPositionMs
+        }
+        liveCorrectionPending = false
         val dur = playerDurationMs(player)
         val safePos = if (dur > 0) {
-            pendingStartPositionMs.coerceIn(0, dur)
+            startMs.coerceIn(0, dur)
         } else {
-            pendingStartPositionMs.coerceAtLeast(0)
+            startMs.coerceAtLeast(0)
         }
         if (safePos > 0) {
             player.seekTo(safePos.toLong())
@@ -516,6 +567,10 @@ class MusicService : Service() {
             Toast.makeText(this, R.string.sleep_timer_expired, Toast.LENGTH_SHORT).show()
             return
         }
+        liveRadioState.program.value?.let { live ->
+            resyncLive(live, finishedSongId = currentSongOrNull()?.id)
+            return
+        }
         if (player.repeatMode == Player.REPEAT_MODE_ONE) return
         if (index < songRepository.lastIndex()) {
             index++
@@ -545,6 +600,14 @@ class MusicService : Service() {
         }
         val player = exoPlayer ?: return
         val song = currentSongOrNull() ?: return
+
+        // Coming back to a live station means rejoining the broadcast, not where we paused.
+        liveRadioState.program.value?.let { live ->
+            if (!isInLiveSync(live, player)) {
+                resyncLive(live, finishedSongId = null)
+                return
+            }
+        }
 
         if (needsPlayerReprepare(player)) {
             val playerPos = player.currentPosition.toInt()
@@ -595,6 +658,7 @@ class MusicService : Service() {
     }
 
     private fun nextInternal() {
+        if (liveRadioState.program.value != null) return
         ensureActiveSessionOrRestore()
         if (index < 0) return
         if (index < songRepository.lastIndex()) {
@@ -609,6 +673,7 @@ class MusicService : Service() {
     }
 
     private fun previousInternal() {
+        if (liveRadioState.program.value != null) return
         ensureActiveSessionOrRestore()
         if (index < 0) return
         if (index > 0) {
@@ -637,6 +702,7 @@ class MusicService : Service() {
     }
 
     private fun seekToInternal(positionMs: Int) {
+        if (liveRadioState.program.value != null) return
         val player = exoPlayer ?: return
         val song = currentSongOrNull() ?: return
         val dur = playerDurationMs(player)
@@ -987,6 +1053,9 @@ class MusicService : Service() {
         private const val REQUEST_CODE_OPEN_PLAYER_FROM_NOTIFICATION = 3100
         private const val TAG = "MusicService"
         private const val SEEK_DEBOUNCE_MS = 80L
+
+        /** A live listener further than this from the clock is brought back in step. */
+        private const val LIVE_DRIFT_MS = 2_500L
         private const val MIN_SLEEP_TIMER_DURATION_MS = 60_000L
     }
 }

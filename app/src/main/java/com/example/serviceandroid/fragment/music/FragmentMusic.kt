@@ -422,6 +422,12 @@ class FragmentMusic : BottomSheetDialogFragment() {
             playbackViewModel.toggleShuffle(requireContext())
         }
 
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                playbackViewModel.isLive.collect { applyLiveMode(it) }
+            }
+        }
+
         transport.progressMusic.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(p0: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
@@ -441,6 +447,17 @@ class FragmentMusic : BottomSheetDialogFragment() {
                 setProgressTime(progress)
             }
         })
+    }
+
+    /** Live radio has no seeking, skipping or shuffle: the broadcast decides. */
+    private fun applyLiveMode(live: Boolean) {
+        val transport = binding.playerTransport
+        val locked = listOf(transport.imgNext, transport.imgPrevious, transport.imgRandom, transport.imgRepeat)
+        locked.forEach {
+            it.isEnabled = !live
+            it.alpha = if (live) 0.3f else 1f
+        }
+        transport.progressMusic.isEnabled = !live
     }
 
     private fun setupPlayerPageInteractions(pb: ItemMusicPlayerPageBinding) {
